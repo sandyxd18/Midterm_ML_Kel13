@@ -56,18 +56,26 @@ def run_task1(quick: bool = False) -> None:
     env = {**os.environ, "DATA_DIR": str(data_dir), "PYTHONIOENCODING": "utf-8"}
     print(f"[Task 1] Executing {nb.relative_to(ROOT)} (data: {data_dir})")
     t0 = time.time()
-    subprocess.run(
-        [
-            sys.executable, "-m", "jupyter", "nbconvert",
-            "--to", "notebook", "--execute",
-            "--ExecutePreprocessor.timeout=-1",
-            "--output-dir", str(out_dir),
-            str(nb),
-        ],
-        cwd=data_dir,
-        env=env,
-        check=True,
-    )
+    # nbconvert starts the kernel in the notebook's own directory (resources['metadata']['path']),
+    # so execute a temporary copy inside data_dir so find_file() sees regresi_train/test there.
+    tmp_nb = data_dir / "_run_all_regresi_tmp.ipynb"
+    shutil.copy2(nb, tmp_nb)
+    try:
+        subprocess.run(
+            [
+                sys.executable, "-m", "jupyter", "nbconvert",
+                "--to", "notebook", "--execute",
+                "--ExecutePreprocessor.timeout=-1",
+                "--output-dir", str(out_dir),
+                "--output", nb.name,
+                str(tmp_nb),
+            ],
+            cwd=data_dir,
+            env=env,
+            check=True,
+        )
+    finally:
+        tmp_nb.unlink(missing_ok=True)
 
     # Move generated prediction CSV and artifacts out of data_dir into their repo locations
     gen_csv = data_dir / "prediksi_regresi.csv"
